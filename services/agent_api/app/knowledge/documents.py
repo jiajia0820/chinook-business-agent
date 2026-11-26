@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import json
+import os
 from pathlib import Path
 import re
 from typing import Iterable
@@ -55,6 +57,33 @@ class StructuredRecord:
 
 def _source_uri(doc: dict, suffix: str) -> str:
     return f"data/knowledge/{doc['path']}{suffix}"
+
+
+def ocr_image(path: Path) -> list:
+    """Run RapidOCR, optionally through a content-addressed cache.
+
+    OCR peaks near 500 MB RSS, so deployments set RAG_OCR_CACHE_DIR and warm
+    the cache at image build time; runtime then never loads the OCR model.
+    The cache key is the image SHA-256, so an edited image misses the cache.
+    """
+    cache_dir = os.getenv("RAG_OCR_CACHE_DIR", "").strip()
+    cache_file = None
+    if cache_dir:
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        cache_file = Path(cache_dir) / f"{digest}.json"
+        if cache_file.is_file():
+            return json.loads(cache_file.read_text(encoding="utf-8"))
+    from rapidocr_onnxruntime import RapidOCR
+    result, _ = RapidOCR()(str(path))
+    # Normalize numpy/tuple values so cached and fresh results are identical.
+    result = json.loads(json.dumps(result or [], default=float))
+    if cache_file is not None:
+        try:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+    return result
 
 
 def _split_text(text: str, *, doc: dict, location: str, page: int | None = None,
@@ -196,8 +225,7 @@ def _read_png(path: Path, doc: dict, max_chars: int) -> tuple[ChunkRecord, ...]:
     except Exception as exc:
         raise DocumentProcessingError(doc["doc_id"], "IMAGE_PARSE_FAILED") from exc
     try:
-        from rapidocr_onnxruntime import RapidOCR
-        result, _ = RapidOCR()(str(path))
+        result = ocr_image(path)
     except Exception as exc:
         raise DocumentProcessingError(doc["doc_id"], "OCR_UNAVAILABLE") from exc
     records: list[ChunkRecord] = []

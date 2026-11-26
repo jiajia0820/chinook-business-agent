@@ -65,6 +65,17 @@ npm run dev
 
 `data/knowledge/D01-D12` 与 `third_party/chinook_c/` 受哈希校验保护，直接编辑会导致后端启动失败，改动方式见环境指南第 5、6 节。
 
+## 线上部署
+
+仓库根目录的 `Dockerfile` 会构建单端口镜像：后端同时托管前端页面，一个链接即可访问。
+
+```bash
+docker build -t chinook-agent .
+docker run --rm -p 8000:8000 chinook-agent   # 默认 demo 模式，打开 http://localhost:8000
+```
+
+平台选择、环境变量和 `live` 模式配置见 [部署指南](docs/部署指南.md)。后端不适合部署到 Vercel Functions，原因也写在该文档里。
+
 ## 协作约定
 
 当前仓库处于模块实现阶段。各模块先按接口契约独立开发，再通过 Pull Request 合并到 `main`。API Key 等敏感配置只放在本地 `.env`，不要提交到仓库；环境变量名称见 `.env.example`。

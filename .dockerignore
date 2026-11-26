@@ -1,0 +1,16 @@
+# Keep the build context small and free of secrets.
+.git
+.env
+.env.*
+.venv
+**/__pycache__
+**/node_modules
+**/dist
+tmp
+docs
+eval
+examples
+scripts
+data/adventureworks
+# Root-level notes only; nested .md files (D12, licenses) are runtime inputs.
+/*.md

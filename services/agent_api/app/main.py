@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import perf_counter
@@ -12,6 +13,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from .api.routes.ask import router as ask_router
 from .api.routes.health import router as health_router
@@ -215,7 +217,24 @@ def create_app(
     application.include_router(health_router)
     application.include_router(profiles_router)
     application.include_router(ask_router)
+    _mount_web_dist(application)
     return application
+
+
+def _mount_web_dist(application: FastAPI) -> None:
+    """Single-port deployment: serve the built Vue app from the API process.
+
+    Opt-in via WEB_DIST_DIR so local two-terminal development is unchanged.
+    Mounted last, so /health and /api/v1/* keep priority over static files.
+    """
+    raw = os.getenv("WEB_DIST_DIR", "").strip()
+    if not raw:
+        return
+    dist = Path(raw).resolve()
+    if not (dist / "index.html").is_file():
+        logger.warning("WEB_DIST_DIR 未找到 index.html，跳过前端托管")
+        return
+    application.mount("/", StaticFiles(directory=dist, html=True), name="web")
 
 
 app = create_app()
